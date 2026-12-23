@@ -13,7 +13,7 @@ CN_URL      = "https://www.nutaku.net/cn/games/genre/tag/platform/os/dev/pub/cn/
 
 RANKING_TOP = 15
 NEWEST_TOP  = 30
-CN_LIMIT    = 100
+CN_LIMIT    = 15
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
