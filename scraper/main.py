@@ -1,4 +1,4 @@
-﻿import re
+import re
 import time
 import csv
 from datetime import datetime
@@ -18,7 +18,7 @@ RANKING_TOP = 15
 NEWEST_TOP = 30
 CN_LIMIT = 15
 
-MASTER_LIMIT_PER_RUN = 60  # 每次最多補幾款新/缺資料遊戲的公司資訊
+MASTER_LIMIT_PER_RUN = 60  # 每次最多補幾款遊戲（含 icon / 發行 / 開發）
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
@@ -52,17 +52,11 @@ def normalize_url(url: str) -> str:
 
 
 def extract_game_id(url: str) -> str:
-    """
-    只接受真正的遊戲詳頁：
-    - /games/<slug>/
-    排除列表/篩選頁
-    """
     url = (url or "").split("?")[0]
-    m = re.search(r"/games/([^/]+)/?$", url)  # 必須在結尾
+    m = re.search(r"/games/([^/]+)/?$", url)
     if not m:
         return ""
     slug = m.group(1).strip().lower()
-
     blocked = {
         "genre", "tag", "platform", "os", "dev", "pub",
         "cn", "zh", "en", "filter", "price", "features", "status", "ranking"
@@ -96,25 +90,20 @@ def extract_game_links(page):
     anchors = page.query_selector_all("a[href*='/games/']")
     items = []
     seen = set()
-
     for a in anchors:
         href = normalize_url(a.get_attribute("href"))
         if not href:
             continue
-
         gid = extract_game_id(href)
         if not gid:
             continue
         if gid in seen:
             continue
-
         name = clean_game_name(a.inner_text() or "")
         if not name:
             continue
-
         items.append({"name": name, "url": href, "id": gid})
         seen.add(gid)
-
     return items
 
 
@@ -146,7 +135,6 @@ def scrape_ranking(page):
     page.goto(RANKING_URL, wait_until="networkidle")
     auto_scroll(page)
     games = extract_game_links(page)[:RANKING_TOP]
-
     d = today_str()
     ts = ts_str()
     rows = []
@@ -159,7 +147,6 @@ def scrape_newest(page):
     page.goto(NEWEST_URL, wait_until="networkidle")
     auto_scroll(page)
     games = extract_game_links(page)[:NEWEST_TOP]
-
     d = today_str()
     ts = ts_str()
     rows = []
@@ -170,18 +157,15 @@ def scrape_newest(page):
 
 def scrape_cn(page, limit=CN_LIMIT):
     page.goto(CN_URL, wait_until="networkidle")
-
     d = today_str()
     ts = ts_str()
     rows = []
     collected_ids = set()
     seq = 1
     page_no = 1
-
     while seq <= limit:
         auto_scroll(page)
         games = extract_game_links(page)
-
         for g in games:
             if seq > limit:
                 break
@@ -190,15 +174,12 @@ def scrape_cn(page, limit=CN_LIMIT):
             rows.append([d, "中文支援清單", seq, g["name"], g["url"], g["id"], page_no, ts])
             collected_ids.add(g["id"])
             seq += 1
-
         if seq > limit:
             break
         if not click_next_if_exists(page):
             break
-
         page_no += 1
         time.sleep(0.4)
-
     return rows
 
 
@@ -244,10 +225,19 @@ def url_to_lang_fallbacks(game_url: str):
     ]
 
 
-def scrape_pub_dev_from_game_page(page, game_url: str):
+def scrape_icon_pub_dev_from_game_page(page, game_url: str):
     page.goto(game_url, wait_until="networkidle")
     page.wait_for_timeout(600)
     auto_scroll(page, max_rounds=3, wait_ms=700)
+
+    icon_url = ""
+    try:
+        el = page.query_selector("meta[property='og:image']")
+        if el:
+            icon_url = (el.get_attribute("content") or "").strip()
+            icon_url = normalize_url(icon_url)
+    except Exception:
+        icon_url = ""
 
     body = page.inner_text("body")
 
@@ -272,7 +262,7 @@ def scrape_pub_dev_from_game_page(page, game_url: str):
         r"開發商[:：]\s*([^\n\r]+)",
     ])
 
-    return pub, dev
+    return icon_url, pub, dev
 
 
 def build_master_targets(today_items, master_map, limit=20):
@@ -288,9 +278,10 @@ def build_master_targets(today_items, master_map, limit=20):
         if not row:
             targets.append(u)
         else:
+            icon = (row.get("圖示URL") or "").strip()
             pub = (row.get("發行商(原文)") or "").strip()
             dev = (row.get("開發商(原文)") or "").strip()
-            if not pub or not dev:
+            if not icon or not pub or not dev:
                 targets.append(u)
 
         if len(targets) >= limit:
@@ -305,7 +296,7 @@ def main():
     newest_header = ["日期", "榜單來源", "排序序號", "遊戲名稱(原文)", "遊戲網址", "遊戲ID", "抓取時間(台北)"]
     cn_header = ["日期", "清單來源", "排序序號", "遊戲名稱(原文)", "遊戲網址", "遊戲ID", "頁碼", "抓取時間(台北)"]
 
-    master_fields = ["遊戲網址", "遊戲名稱(原文)", "發行商(原文)", "開發商(原文)", "最後更新日"]
+    master_fields = ["遊戲網址", "遊戲名稱(原文)", "圖示URL", "發行商(原文)", "開發商(原文)", "最後更新日"]
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
@@ -339,12 +330,13 @@ def main():
         targets = build_master_targets(today_items, master_map, limit=MASTER_LIMIT_PER_RUN)
 
         for u in targets:
+            icon_url = ""
             pub = ""
             dev = ""
             for fu in url_to_lang_fallbacks(u):
                 try:
-                    pub, dev = scrape_pub_dev_from_game_page(page, fu)
-                    if pub or dev:
+                    icon_url, pub, dev = scrape_icon_pub_dev_from_game_page(page, fu)
+                    if icon_url or pub or dev:
                         break
                 except Exception:
                     continue
@@ -359,6 +351,7 @@ def main():
             master_map[u] = {
                 "遊戲網址": u,
                 "遊戲名稱(原文)": name,
+                "圖示URL": icon_url,
                 "發行商(原文)": pub,
                 "開發商(原文)": dev,
                 "最後更新日": d,
@@ -369,7 +362,7 @@ def main():
 
         browser.close()
 
-    print(f"[OK] {d} wrote csv (ranking/newest/cn/master). Please commit+push via GitHub Desktop.")
+    print(f"[OK] {d} wrote csv (ranking/newest/cn/master+icon). Please commit+push via GitHub Desktop (or upload via web).")
 
 
 if __name__ == "__main__":
