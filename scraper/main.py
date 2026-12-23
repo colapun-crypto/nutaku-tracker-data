@@ -230,12 +230,21 @@ def scrape_icon_pub_dev_from_game_page(page, game_url: str):
     page.wait_for_timeout(600)
     auto_scroll(page, max_rounds=3, wait_ms=700)
 
+<<<<<<< Updated upstream
+=======
+    # 先抓 og:image（最穩）
+>>>>>>> Stashed changes
     icon_url = ""
     try:
         el = page.query_selector("meta[property='og:image']")
         if el:
+<<<<<<< Updated upstream
             icon_url = (el.get_attribute("content") or "").strip()
             icon_url = normalize_url(icon_url)
+=======
+            icon_url = el.get_attribute("content") or ""
+            icon_url = normalize_url(icon_url.strip())
+>>>>>>> Stashed changes
     except Exception:
         icon_url = ""
 
@@ -330,6 +339,7 @@ def main():
         targets = build_master_targets(today_items, master_map, limit=MASTER_LIMIT_PER_RUN)
 
         for u in targets:
+<<<<<<< Updated upstream
             icon_url = ""
             pub = ""
             dev = ""
@@ -356,6 +366,27 @@ def main():
                 "開發商(原文)": dev,
                 "最後更新日": d,
             }
+=======
+          icon_url = ""
+pub = ""
+dev = ""
+for fu in url_to_lang_fallbacks(u):
+    try:
+        icon_url, pub, dev = scrape_pub_dev_from_game_page(page, fu)
+        if icon_url or pub or dev:
+            break
+    except Exception:
+        continue
+
+master_map[u] = {
+    "遊戲網址": u,
+    "遊戲名稱(原文)": name,
+    "圖示URL": icon_url,
+    "發行商(原文)": pub,
+    "開發商(原文)": dev,
+    "最後更新日": d,
+}
+>>>>>>> Stashed changes
 
         master_rows = [master_map[k] for k in sorted(master_map.keys())]
         write_csv_dicts(MASTER_CSV, master_fields, master_rows)
