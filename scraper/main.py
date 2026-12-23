@@ -40,11 +40,25 @@ def normalize_url(url: str) -> str:
     return url
 
 def extract_game_id(url: str) -> str:
-    m = re.search(r"/games/([^/]+)/?", url)
-    if m:
-        return m.group(1)
-    url = url.split("?")[0].rstrip("/")
-    return url.rsplit("/", 1)[-1]
+    """
+    只接受真正的遊戲詳頁：
+    - /games/<slug>/
+    排除列表/篩選頁
+    """
+    url = url.split("?")[0]
+    m = re.search(r"/games/([^/]+)/?$", url)  # 必須在結尾
+    if not m:
+        return ""
+    slug = m.group(1).strip().lower()
+
+    blocked = {
+        "genre", "tag", "platform", "os", "dev", "pub",
+        "cn", "zh", "en", "filter", "price", "features", "status", "ranking"
+    }
+    if slug in blocked:
+        return ""
+
+    return slug
 
 def auto_scroll(page, max_rounds=12, wait_ms=1200):
     last_h = 0
@@ -56,22 +70,39 @@ def auto_scroll(page, max_rounds=12, wait_ms=1200):
             break
         last_h = h
 
+def clean_game_name(text: str) -> str:
+    if not text:
+        return ""
+    t = text.strip().replace("\r", "")
+    # 只取第一行當作標題（避免 Ends in / 促銷資訊混入）
+    first = t.split("\n", 1)[0].strip()
+    # 有些會出現多餘空白
+    first = re.sub(r"\s+", " ", first).strip()
+    return first
+
 def extract_game_links(page):
     anchors = page.query_selector_all("a[href*='/games/']")
     items = []
     seen = set()
+
     for a in anchors:
         href = normalize_url(a.get_attribute("href"))
-        name = (a.inner_text() or "").strip()
-        if not href or "/games/" not in href:
+        if not href:
             continue
+
         gid = extract_game_id(href)
-        if not gid or gid in seen:
+        if not gid:
             continue
+        if gid in seen:
+            continue
+
+        name = (a.inner_text() or "").strip().split("\n", 1)[0].strip()
         if not name:
             continue
+
         items.append({"name": name, "url": href, "id": gid})
         seen.add(gid)
+
     return items
 
 def click_next_if_exists(page):
