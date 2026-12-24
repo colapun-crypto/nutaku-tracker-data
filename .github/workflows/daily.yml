@@ -1,0 +1,41 @@
+name: nutaku-daily
+
+on:
+  schedule:
+    - cron: "0 23 * * *"  # UTC 23:00 = 台北 07:00
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install playwright==1.49.0 tzdata
+          python -m playwright install --with-deps chromium
+
+      - name: Run scraper
+        run: |
+          python scraper/main.py
+
+      - name: Commit & push CSV
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/*.csv data/archive/*.csv || true
+          git commit -m "daily update $(date -u +'%Y-%m-%d')" || echo "No changes to commit"
+          git push
