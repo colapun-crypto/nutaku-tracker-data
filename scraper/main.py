@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 
 TZ = ZoneInfo("Asia/Taipei")
 
-RANKING_URL = "https://www.nutaku.net/zh/events/ranking/"
+RANKING_URL = "https://www.nutaku.net/games/genre/tag/platform/os/dev/pub/en/filter/price/features/status/ranking/"
 NEWEST_URL = "https://www.nutaku.net/events/newest/"
 CN_URL = "https://www.nutaku.net/cn/games/genre/tag/platform/os/dev/pub/cn/filter/price/features/status/ranking/"
 
