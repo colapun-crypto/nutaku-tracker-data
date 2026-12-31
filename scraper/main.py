@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 TZ = ZoneInfo("Asia/Taipei")
 
 RANKING_URL = "https://www.nutaku.net/games/genre/tag/platform/os/dev/pub/en/filter/price/features/status/ranking/"
-NEWEST_URL = "https://www.nutaku.net/events/newest/"
+NEWEST_URL = "https://www.nutaku.net/games/genre/tag/platform/os/dev/pub/en/filter/price/features/status/newest/"
 CN_URL = "https://www.nutaku.net/cn/games/genre/tag/platform/os/dev/pub/cn/filter/price/features/status/ranking/"
 
 RANKING_TOP = 15
@@ -311,7 +311,7 @@ def main():
         write_csv(DATA_DIR / "cn_latest.csv", cn_header, cn_rows)
 
         write_csv(ARCHIVE_DIR / f"ranking_{d}.csv", ranking_header, ranking_rows)
-        write_csv(ARCHIVE_DIR / f"newest_{d}.csv", newest_header, newest_rows)
+        write_csv(ARCHIVE_DIR / f"newgames_{d}.csv", newest_header, newest_rows)
         write_csv(ARCHIVE_DIR / f"cn_{d}.csv", cn_header, cn_rows)
 
         master_map = read_csv_map(MASTER_CSV, "遊戲網址")
