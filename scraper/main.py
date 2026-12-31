@@ -1,6 +1,8 @@
 import re
 import time
 import csv
+import json
+import urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from pathlib import Path
@@ -15,6 +17,7 @@ NEWEST_URL = "https://www.nutaku.net/games/genre/tag/platform/os/dev/pub/en/filt
 CN_URL = "https://www.nutaku.net/cn/games/genre/tag/platform/os/dev/pub/cn/filter/price/features/status/ranking/"
 
 RANKING_TOP = 15
+RANKING_ARCHIVE_TOP = 30
 NEWEST_TOP = 30
 CN_LIMIT = 15
 
@@ -131,10 +134,20 @@ def click_next_if_exists(page):
     return False
 
 
+def runner_place():
+    """這台 GitHub 主機在哪裡（國家、地區），不同地區看到的遊戲可能不同。"""
+    try:
+        with urllib.request.urlopen("https://ipinfo.io/json", timeout=20) as r:
+            info = json.load(r)
+        return ", ".join(x for x in (info.get("country"), info.get("region")) if x) or "未知"
+    except Exception:
+        return "未知"
+
+
 def scrape_ranking(page):
     page.goto(RANKING_URL, wait_until="networkidle")
     auto_scroll(page)
-    games = extract_game_links(page)[:RANKING_TOP]
+    games = extract_game_links(page)[:RANKING_ARCHIVE_TOP]
     d = today_str()
     ts = ts_str()
     rows = []
@@ -306,13 +319,16 @@ def main():
         newest_rows = scrape_newest(page)
         cn_rows = scrape_cn(page, CN_LIMIT)
 
-        write_csv(DATA_DIR / "ranking_latest.csv", ranking_header, ranking_rows)
+        write_csv(DATA_DIR / "ranking_latest.csv", ranking_header, ranking_rows[:RANKING_TOP])
         write_csv(DATA_DIR / "newest_latest.csv", newest_header, newest_rows)
         write_csv(DATA_DIR / "cn_latest.csv", cn_header, cn_rows)
 
         write_csv(ARCHIVE_DIR / f"ranking_{d}.csv", ranking_header, ranking_rows)
         write_csv(ARCHIVE_DIR / f"newgames_{d}.csv", newest_header, newest_rows)
         write_csv(ARCHIVE_DIR / f"cn_{d}.csv", cn_header, cn_rows)
+
+        place = runner_place()
+        write_csv(ARCHIVE_DIR / f"meta_{d}.csv", ranking_header, [[d, "海外地點", 1, place, "", "place", ts_str()]])
 
         master_map = read_csv_map(MASTER_CSV, "遊戲網址")
 
